@@ -1,0 +1,32 @@
+# ── 业务数据（真实回单 PDF / POS 台账 Excel，绝不入 git）──
+*.pdf
+*.xlsx
+*.xls
+*.xlsm
+
+# ── 运行输出 ──
+output/
+*.log
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# ── AI 工具元数据 ──
+.mimosa/
+.workbuddy/
+.codebuddy/
+.arts/
+.zcode/
+
+# ── IDE / 系统 ──
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+*.tmp
+~$*

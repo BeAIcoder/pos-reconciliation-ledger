@@ -1,0 +1,140 @@
+# 银行回单裁切与POS对账单合并PDF
+
+## 用途
+
+将银行回单PDF中的POS清算回单按笔裁切，与POS刷卡对账单交易匹配后，按项目（茶马/园城/金阶）分组生成合并PDF。每笔POS对账单页后紧跟匹配的银行回单页。
+
+## 快速开始
+
+```bash
+cd 回单对账合并
+
+# 阶段1：验证匹配率（应≥95%）
+python run_phase1.py
+
+# 阶段2：裁切回单
+python run_phase2.py
+
+# 阶段3：生成合并PDF（含按日POS对账单PDF生成）
+python run_phase3.py
+```
+
+> **阶段3依赖**：需要本机安装Excel（win32com用于xlsx→PDF转换）。如无Excel，POS页将为占位页。
+
+## 输出
+
+| 产物 | 路径 | 说明 |
+|------|------|------|
+| 对账报告 | `output/reports/阶段1_对账报告.xlsx` | 匹配结果与未匹配明细 |
+| 单笔回单PDF | `output/receipts/receipt_*.pdf` | 裁切的单张POS清算回单 |
+| 按日POS PDF | `output/merged/pos_pages/*.pdf` | 每日POS对账单单页PDF |
+| 项目合并PDF | `output/merged/{项目}_POS对账回单合并.pdf` | 最终合并PDF |
+
+## 运行测试
+
+```bash
+cd 回单对账合并
+python -m pytest tests/ -v
+```
+
+## 项目结构
+
+| 文件 | 职责 |
+|------|------|
+| config.py | 配置：项目映射、银行账户(0354+0956)、正则、路径 |
+| bank_receipt_parser.py | 银行回单PDF→ReceiptRecord（支持多银行） |
+| pos_data_loader.py | POS zip/xlsx→PosSubtotal（表头驱动+自动去重） |
+| receipt_pos_matcher.py | 回单↔POS匹配+对账报告 |
+| bank_receipt_cropper.py | PDF按Y坐标物理裁切 |
+| pos_pdf_generator.py | xlsx→按日POS PDF（复用win32com） |
+| merge_pdf_builder.py | 合并PDF编排（POS页+回单页） |
+| run_phase1.py | 阶段1入口：解析+匹配+报告 |
+| run_phase2.py | 阶段2入口：批量裁切回单 |
+| run_phase3.py | 阶段3入口：POS PDF生成+合并PDF |
+
+## 依赖
+
+- Python 3.11+
+- pdfplumber 0.11.9（PDF文本提取+坐标定位）
+- pypdf 6.12.1（PDF裁切+合并）
+- openpyxl 3.1.5（Excel读写）
+- reportlab（占位页生成）
+- pywin32 + Excel（POS xlsx→PDF转换，阶段3需要）
+
+## 数据流
+
+```
+银行回单PDF → bank_receipt_parser → ReceiptRecord
+  (建行0354+0956)                        ↓
+                          pos_data_loader → PosSubtotal → receipt_pos_matcher → MatchResult
+POS zip/xlsx                              ↑                              ↓
+  └→ pos_pdf_generator → 按日POS PDF    │             bank_receipt_cropper
+                                        │                  ↓
+                                        └→ merge_pdf_builder → 项目合并PDF
+                                            (POS页+回单页交替)
+```
+
+## 匹配算法
+
+回单与POS交易使用4键组合匹配：
+
+1. **项目代码**（POS编号后4位：0002金阶/0005园城/0006茶马）
+2. **交易净额**（回单"交易净计金额" ↔ POS"划账金额"）
+3. **交易笔数**（用于同日同额多笔消歧）
+4. **交易日期**（清算到账日期比POS交易日期晚1天，±2天容差）
+
+匹配策略：精确匹配 → 笔数消歧 → 模糊匹配（日期±2天）→ 未匹配
+
+## 银行账户配置
+
+| 银行 | 账户 | 用途 | PDF格式 |
+|------|------|------|---------|
+| 建行0354 | 53050194503900000354 | 金阶(0002)+茶马(0006)POS清算 | 建行专用回单 |
+| 建行0956 | 53050194503600000956 | 园城(0005)POS清算 | 建行专用回单（同格式） |
+
+中行和平安银行账户不含POS清算回单，无需处理。
+
+## 已验证结果
+
+- 建行0354+0956共7份PDF（2026年1-6月）
+- 119张POS清算回单，100%匹配率
+- 裁切单笔回单PDF + 按日POS对账单PDF
+- 生成3个项目合并PDF：茶马、园城、金阶
+- POS页为真实对账单内容（非占位页）
+
+## 跨PDF去重
+
+同一回单可能出现在多个PDF中（如月末跨期），按receipt_id去重保留一份，避免重复裁切和合并。
+
+---
+
+## 07月测试样例（2026-08-10）
+
+针对 `2026年/07` 目录做了一个测试样例，验证把银行回单合并进已有的POS对账单PDF（按终端002/005/006对应）。
+
+### 新增：07/merge_receipts_into_pos.py
+
+复用本项目的 `bank_receipt_parser`（回单解析）和 `bank_receipt_cropper`（回单裁切），
+处理07目录的银行回单PDF，按终端和日期匹配进已有的POS对账单PDF（merge_pos_pdf_v4.py产出）。
+
+**数据（07月）**：
+- 云南0354建行2026.7回单.pdf → 14笔茶马(0006)
+- 云南0956建行2026.7回单.pdf → 3笔园城(0005)
+- 07月无金阶(0002)POS清算
+
+**结果**：
+- 茶马0006：14页POS + 13回单 = 27页合并PDF
+- 园城0005：4页POS + 3回单 = 7页合并PDF
+- 茶马1笔7/28回单未匹配（跨期，POS对账单到7/25）
+
+### 关键修复：回单裁切（bank_receipt_cropper.py）
+
+**发现Bug**：旧版用 `merge_transformed_page` 做整页平移，导致裁切PDF的内容流包含整页所有回单
+（只是位置偏移），合并时出现"同一回单被重复插入"和"回单错位"。
+
+**修复**：改用 **cropbox裁剪**（设置mediabox/cropbox为裁切区域），每张裁切PDF只含目标回单。
+
+**验证方式变更**：pdfplumber的 `extract_text()` 会忽略cropbox导致误判，
+改用 **pymupdf(fitz)渲染** 获取可见文本验证裁切正确性。
+
+**测试**：`test_bank_receipt_cropper.py` 更新为pymupdf验证，31/31通过。

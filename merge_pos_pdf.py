@@ -704,7 +704,7 @@ def merge_pdfs(pdf_paths: list[Path], output_path: Path) -> bool:
                 reader = PdfReader(str(pdf_path))
                 for page in reader.pages:
                     writer.add_page(page)
-        with open(output_path, "wb") as f:
+        with output_path.open("wb") as f:
             writer.write(f)
         return output_path.exists()
     except Exception as e:
@@ -764,7 +764,7 @@ def _extract_zips(zip_paths: list[Path]) -> list[Path]:
                     xlsx_bytes = archive.read(name)
                     out_path = temp_base / f"{zip_path.stem}_{name}"
                     out_path.parent.mkdir(parents=True, exist_ok=True)
-                    with open(out_path, "wb") as f:
+                    with out_path.open("wb") as f:
                         f.write(xlsx_bytes)
                     xlsx_files.append(out_path)
 

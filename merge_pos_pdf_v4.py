@@ -184,7 +184,7 @@ def merge_pdfs(pdf_paths: list[Path], output_path: Path) -> bool:
                 reader = PdfReader(str(pdf_path))
                 for page in reader.pages:
                     writer.add_page(page)
-        with open(output_path, "wb") as f:
+        with output_path.open("wb") as f:
             writer.write(f)
         return output_path.exists()
     except Exception as e:

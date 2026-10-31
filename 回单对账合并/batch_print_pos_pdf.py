@@ -269,7 +269,7 @@ def parse_zip_file(zip_path: Path, temp_base: Path) -> list[StatementInfo]:
             temp_dir.mkdir(parents=True, exist_ok=True)
 
             xlsx_path = temp_dir / xlsx_name
-            with open(xlsx_path, "wb") as f:
+            with xlsx_path.open("wb") as f:
                 f.write(xlsx_bytes)
 
             infos.append(
@@ -609,7 +609,7 @@ def merge_pdfs(pdf_paths: list[Path], output_path: Path) -> bool:
                 for page in reader.pages:
                     writer.add_page(page)
 
-        with open(output_path, "wb") as f:
+        with output_path.open("wb") as f:
             writer.write(f)
 
         return output_path.exists()

@@ -181,7 +181,7 @@ def build_merged_pdf(
             else:
                 print(f"  回单文件缺失: {r.receipt_id}")
 
-    with open(output_path, "wb") as f:
+    with output_path.open("wb") as f:
         writer.write(f)
 
     print(f"  ✅ {project}({pos_code}): {len(pos_reader.pages)}页POS + 回单 → {output_path.name}")

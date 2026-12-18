@@ -45,6 +45,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from zip_guard import ZipIntegrityError, verified_zip
+
 COMPANY = "云南云泰商业管理有限公司"
 MERCHANT_ID = "105731065130066"
 PROJECT_BY_CODE = {"0002": "金阶", "0005": "园城", "0006": "茶马"}
@@ -499,7 +501,7 @@ def load_pos(pos_dirs: list[Path]) -> list[PosSubtotal]:
             if not m:
                 continue
             stmt = datetime.strptime(m.group(1), "%Y%m%d").date()
-            with zipfile.ZipFile(zp) as z:
+            with verified_zip(zp) as z:
                 names = z.namelist()
                 if not names:
                     continue
@@ -1029,18 +1031,23 @@ def main() -> int:
             recs.extend(parse_pingan(f, bank))
         print(f"[+] {f.name}")
 
-    for z in zips:
-        bank = bank_of(z.name)
-        with zipfile.ZipFile(z) as zf:
-            for n in zf.namelist():
-                if not n.lower().endswith(".pdf"):
-                    continue
-                p = src_dir / n
-                p.write_bytes(zf.read(n))
-                for rec in parse_pingan(p, bank):
-                    rec.src_path = str(p)
-                    recs.append(rec)
-        print(f"[+] {z.name} → {bank}")
+    try:
+        for z in zips:
+            bank = bank_of(z.name)
+            with verified_zip(z) as zf:
+                for n in zf.namelist():
+                    if not n.lower().endswith(".pdf"):
+                        continue
+                    p = src_dir / f"{z.stem}_{Path(n).name}"
+                    p.write_bytes(zf.read(n))
+                    for rec in parse_pingan(p, bank):
+                        rec.src_path = str(p)
+                        recs.append(rec)
+            print(f"[+] {z.name} → {bank}")
+    except ZipIntegrityError as e:
+        print(f"[!] {e}")
+        shutil.rmtree(src_dir, ignore_errors=True)
+        return 1
 
     # 账期过滤 + 去重
     recs = [r for r in recs if r.rdate and start <= r.rdate <= end]
@@ -1053,6 +1060,10 @@ def main() -> int:
         seen.add(key)
         uniq.append(r)
     recs = uniq
+    if not recs:
+        print(f"[!] {start}~{end} 未解析出任何回单，已中止（未覆盖 {out_dir}）")
+        shutil.rmtree(src_dir, ignore_errors=True)
+        return 1
 
     # POS 对账单：账期上月、当月、次月（覆盖跨月清算）
     pos_dirs = []
@@ -1065,7 +1076,12 @@ def main() -> int:
         d = pos_root / f"{yy}年" / f"{mm:02d}"
         if d not in pos_dirs:
             pos_dirs.append(d)
-    subs = load_pos(pos_dirs)
+    try:
+        subs = load_pos(pos_dirs)
+    except ZipIntegrityError as e:
+        print(f"[!] {e}")
+        shutil.rmtree(src_dir, ignore_errors=True)
+        return 1
     print(f"[+] POS 终端日小计: {len(subs)} 条（{', '.join(p.name for p in pos_dirs if p.exists())}）")
 
     match_clearing(recs, subs)

@@ -5,6 +5,9 @@
 约定文件名：云南<账号尾号>建行<期间>回单....pdf（config.RECEIPT_FILE_NAME_PATTERN）。
   期间由 config.RECEIPT_FILE_DATE_PATTERN / RECEIPT_FILE_MONTH_PATTERN 识别，
   用于按目标年份（取自 YEAR_DIR 目录名，如 2026年）过滤与按时间排序。
+  注意："云南建行待清算002/005/006回单（截至8.24）.pdf" 等按终端分册的待清算
+  分册是双曝叠层损坏导出（文本互叠、坐标超页），按设计不纳入自动发现，
+  需使用正常导出的 云南<尾号>建行<期间>回单.pdf（见 2026-12-19 收尾轮进展记录）。
 内容兜底：文件正文须含账户的 receipt_header（及 pos_purpose_keyword），
   避免误纳非回单 PDF（见 validate_receipt_pdf）。
 跨目录重复副本按文件内容哈希去重（回单归档目录与月份工作目录常各存一份）。

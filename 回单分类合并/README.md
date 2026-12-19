@@ -86,7 +86,7 @@ page.show_pdf_page(rect, src, pno, clip=pymupdf.Rect(x0, y0, x1, y1))
 
 沿用 `receipt_pos_matcher.py` 的多键组合思路，键为：
 
-- 项目代码（用途中的 `收单清算款105731065130066XXXX` 后 4 位）
+- 项目代码（用途中的 `收单清算款<商户号>XXXX` 后 4 位）
 - 清算净额（回单「交易净计金额」/「小写金额」）
 - 日期：`0 ≤ 回单日 − POS报表日 ≤ 3`（实测清算恒为 T+1）
 

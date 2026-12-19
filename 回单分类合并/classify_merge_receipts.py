@@ -47,8 +47,43 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from zip_guard import ZipIntegrityError, verified_zip
 
-COMPANY = "云南云泰商业管理有限公司"
-MERCHANT_ID = "105731065130066"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_LOCAL_CONFIG_FILES = ("本机配置.py", "本机配置.local.py")
+_LOCAL_CONFIG_KEYS = ("MERCHANT_ID", "COMPANY_NAME", "ACCOUNT_NUMBERS")
+
+
+def _load_local_config() -> dict:
+    """读取项目根目录本机配置（本机配置.local.py 同名变量覆盖 本机配置.py）。"""
+    import importlib.util
+
+    values: dict = {}
+    for filename in _LOCAL_CONFIG_FILES:
+        cfg_path = PROJECT_ROOT / filename
+        if not cfg_path.exists():
+            continue
+        spec = importlib.util.spec_from_file_location(f"pos_local_cfg_{cfg_path.stem}", cfg_path)
+        if spec is None or spec.loader is None:
+            continue
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for key in _LOCAL_CONFIG_KEYS:
+            if hasattr(mod, key):
+                values[key] = getattr(mod, key)
+    return values
+
+
+_LOCAL_CFG = _load_local_config()
+COMPANY = str(_LOCAL_CFG.get("COMPANY_NAME") or "")
+MERCHANT_ID = str(_LOCAL_CFG.get("MERCHANT_ID") or "")
+ACCOUNT_NUMBERS: dict = dict(_LOCAL_CFG.get("ACCOUNT_NUMBERS") or {})
+if not COMPANY or not MERCHANT_ID:
+    raise RuntimeError(
+        "缺少本机敏感配置（COMPANY_NAME / MERCHANT_ID）。"
+        "请在项目根目录 本机配置.local.py 中配置（不入库）；格式见 本机配置.py 头部注释。"
+    )
+PURPOSE_PROJECT_PATTERN = (
+    rf"收单清算款{re.escape(MERCHANT_ID)}(\d{{4}})" if MERCHANT_ID else r"收单清算款(?!)"
+)
 PROJECT_BY_CODE = {"0002": "金阶", "0005": "园城", "0006": "茶马"}
 
 CCB_HEADER = "中国建设银行单位客户专用回单"
@@ -247,7 +282,7 @@ def parse_ccb(path: Path, bank: str) -> list[Receipt]:
             purpose_s = re.split(
                 r"交易日期|支付清算|业务类型|附言|实际收款人|汇款备注|收款人账号", purpose_s
             )[0][:30]
-            proj = re.search(rf"收单清算款{MERCHANT_ID}(\d{{4}})", t)
+            proj = re.search(PURPOSE_PROJECT_PATTERN, t)
             if proj:
                 purpose_s = f"收单清算款（{PROJECT_BY_CODE.get(proj.group(1), '未知')} {proj.group(1)}）"
             fee = re.search(r"手续费[：:]\s*[￥¥]([\d,]+\.\d{2})", t)
@@ -967,9 +1002,9 @@ def bank_of(name: str) -> str:
         return "建行0956"
     if "中行" in name:
         return "中行"
-    if "15000096775600" in name:
+    if ACCOUNT_NUMBERS.get("平安5600") and ACCOUNT_NUMBERS["平安5600"] in name:
         return "平安5600"
-    if "15000100578158" in name:
+    if ACCOUNT_NUMBERS.get("平安8158") and ACCOUNT_NUMBERS["平安8158"] in name:
         return "平安8158"
     if "平安" in name:
         return "平安"

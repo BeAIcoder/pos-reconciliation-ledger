@@ -90,25 +90,41 @@ def _find_receipt_boundaries(page) -> list[tuple[float, float]]:
         return []
 
     header_tops.sort()
-    page_height = page.height
+    # 兼容"叠层错位"导出（建行待清算分册）：内容可能超出页面 mediabox，
+    # 最后一张回单的下边界取页面高度与内容最大 bottom 的较大者，避免被截断
+    content_bottom = max(
+        [page.height] + [c.get("bottom", 0) for c in getattr(page, "chars", [])]
+    )
     boundaries = []
     for i, top in enumerate(header_tops):
-        bottom = header_tops[i + 1] if i + 1 < len(header_tops) else page_height
+        bottom = header_tops[i + 1] if i + 1 < len(header_tops) else content_bottom
+        if bottom <= top:
+            continue
         boundaries.append((top, bottom))
     return boundaries
 
 
 def _extract_receipt_text(page, y_top: float, y_bottom: float) -> str:
-    """从页面的指定Y坐标范围内提取文本。"""
-    cropped = page.within_bbox((0, y_top, page.width, y_bottom))
-    return cropped.extract_text() or ""
+    """从页面的指定Y坐标范围内提取文本。
+
+    兼容"叠层错位"导出（建行待清算分册回单）：内容坐标可能超出页面 mediabox
+    （y_top < 0 或 y_bottom > page.height），within_bbox 会抛 ValueError；
+    此时改为按字符 top 坐标过滤后重建文本（见 2026-12-19 收尾轮）。
+    """
+    if 0 <= y_top < y_bottom <= page.height:
+        cropped = page.within_bbox((0, y_top, page.width, y_bottom))
+        return cropped.extract_text() or ""
+    filtered = page.filter(
+        lambda obj: obj.get("object_type") == "char" and y_top <= obj.get("top", 0) < y_bottom
+    )
+    return filtered.extract_text() or ""
 
 
 def _extract_purpose(text: str) -> str:
     """提取用途全文。
 
     PDF布局导致'用 途'标签与'收单清算款'内容不在同一文本行。
-    '收单清算款'行包含实际用途内容，可能跨行（如'云南云泰商业管理'+'有限公司'）。
+    '收单清算款'行包含实际用途内容，可能跨行（如'XX商业管理'+'有限公司'）。
     """
     m_proj = re.search(PURPOSE_PROJECT_PATTERN, text)
     if not m_proj:

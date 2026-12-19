@@ -20,6 +20,10 @@
 
   本机配置.local.py 示例（按实际替换尖括号内容）：
     MERCHANT_ID = "<15位POS收单商户号>"
+    COMPANY_NAME = "<公司全称>"        # 回单分类合并判定收付款方用
+    ACCOUNT_NUMBERS = {               # 回单分类合并用（按账户标签）
+        "建行<尾号>": "<完整账号>", ...
+    }
     BANK_ACCOUNTS = {
         "建行<账号尾号>": {          # 账户标签（会显示在匹配报告的"银行"列）
             "account_tail": "<账号尾号>",  # 自动发现用：回单文件名须含此 4 位尾号；
@@ -50,6 +54,9 @@ YEAR_SUBDIR = r"POS刷卡清单\01_刷卡对账单_按年份\2026年"
 # ── 敏感项占位（真实值不要写在这里，写到 本机配置.local.py） ──────────────
 MERCHANT_ID = ""
 BANK_ACCOUNTS: dict = {}
+# 回单分类合并用：公司全称 + 银行账号（键为账户标签，如 "建行0354"）
+COMPANY_NAME = ""
+ACCOUNT_NUMBERS: dict = {}
 
 # 环境变量覆盖
 _env_root = os.environ.get("POS_DATA_ROOT")

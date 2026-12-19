@@ -67,30 +67,60 @@ PROJ_ORDER = {p["code"]: i for i, p in enumerate(PROJECTS)}
 
 ACCOUNTS = [
     dict(key="建行0354", proj="01", bank="中国建设银行", branch="昆明兴关支行",
-         acct="53050194503900000354",
+         acct="",
          cap=3, family="建行",
          rec="云南0354建行{p}回单.pdf", rec_kw=["0354", "回单"],
          stmt="云南0354建行{p}银行对账单.ofd", stmt_kw=["0354", "对账单"]),
     dict(key="建行0956", proj="02", bank="中国建设银行", branch="昆明兴关支行",
-         acct="53050194503600000956",
+         acct="",
          cap=3, family="建行",
          rec="云南0956建行{p}回单.pdf", rec_kw=["0956", "回单"],
          stmt="云南0956建行{p}银行对账单.ofd", stmt_kw=["0956", "对账单"]),
     # 平安回单不在月度 PDF 里，而是按日期的 15000*.zip 包，见 load_receipts()
     dict(key="平安5600", proj="01", bank="平安银行", branch="深圳分行营业部",
-         acct="15000096775600",
+         acct="",
          cap=3, family="平安", rec="", rec_kw=[],
          stmt="云南5600平安{p}银行对账单.pdf", stmt_kw=["5600", "对账单"]),
     dict(key="平安8158", proj="04", bank="平安银行", branch="深圳分行营业部",
-         acct="15000100578158",
+         acct="",
          cap=3, family="平安", rec="", rec_kw=[],
          stmt="云南8158平安{p}银行对账单.pdf", stmt_kw=["8158", "对账单"]),
     dict(key="中行5971", proj="03", bank="中国银行", branch="昆明市盘龙支行营业部",
-         acct="135670445971",
+         acct="",
          cap=2, family="中行",
          rec="云南中行{p}回单.pdf", rec_kw=["中行", "回单"],
          stmt="云南中行{p}银行对账单.pdf", stmt_kw=["中行", "对账单"]),
 ]
+
+# 账号（敏感项，不写在本文件）：由项目根目录本机配置注入
+#   本机配置.local.py 的 ACCOUNT_NUMBERS = {"建行0354": "...", "平安5600": "...", ...}
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _load_account_numbers() -> dict:
+    """读取项目根目录本机配置里的 ACCOUNT_NUMBERS（.local.py 同名变量覆盖 .py）。"""
+    import importlib.util
+
+    numbers: dict = {}
+    for filename in ("本机配置.py", "本机配置.local.py"):
+        cfg_path = PROJECT_ROOT / filename
+        if not cfg_path.exists():
+            continue
+        spec = importlib.util.spec_from_file_location(f"pos_local_cfg_{cfg_path.stem}", cfg_path)
+        if spec is None or spec.loader is None:
+            continue
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        raw = getattr(mod, "ACCOUNT_NUMBERS", None)
+        if isinstance(raw, dict):
+            numbers.update({str(k): str(v) for k, v in raw.items()})
+    return numbers
+
+
+_ACCOUNT_NUMBERS = _load_account_numbers()
+for _acct_cfg in ACCOUNTS:
+    _acct_cfg["acct"] = _ACCOUNT_NUMBERS.get(_acct_cfg["key"], _acct_cfg.get("acct", ""))
+
 # 项目内账号顺序（茶马花街：建行在前、平安在后）
 ACCOUNTS.sort(key=lambda a: (PROJ_ORDER[a["proj"]], a["key"].startswith("平安"), a["key"]))
 ACC = {a["key"]: a for a in ACCOUNTS}

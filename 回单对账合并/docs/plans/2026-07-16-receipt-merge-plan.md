@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 从建行0354回单PDF中按笔裁切POS清算回单，与POS对账单交易匹配，按项目分组生成合并PDF。
+**Goal:** 从建行A户回单PDF中按笔裁切POS清算回单，与POS对账单交易匹配，按项目分组生成合并PDF。
 
 **Architecture:** 分3阶段递进——阶段1做文本提取+字段解析+匹配率验证；阶段2做PDF物理裁切；阶段3做关联合并。复用现有 `generate_pos_ledger.py`（POS解析）和 `batch_print_pos_pdf.py`（POS对账单PDF合并）。新代码独立放在 `回单对账合并/` 目录，不改动现有脚本。
 
@@ -77,16 +77,16 @@ PROJECT_BY_POS_CODE: dict[str, str] = {
 }
 
 # 商户编号
-MERCHANT_ID = "105731065130066"
+MERCHANT_ID = "<商户号>"
 
-# 银行账户配置（阶段1仅处理建行0354）
+# 银行账户配置（阶段1仅处理建行A户）
 BANK_ACCOUNTS: dict[str, dict] = {
-    "建行0354": {
+    "建行A户": {
         "pdf_files": [
-            "云南0354建行2026.1-3回单.pdf",
-            "云南0354建行2026.4回单.pdf",
-            "云南0354建行2026.5.1-6.15回单.pdf",
-            "云南0354建行6.15-6.30回单(1).pdf",
+            "云南A户建行2026.1-3回单.pdf",
+            "云南A户建行2026.4回单.pdf",
+            "云南A户建行2026.5.1-6.15回单.pdf",
+            "云南A户建行6.15-6.30回单(1).pdf",
         ],
         "receipt_header": "中国建设银行单位客户专用回单",
         "pos_purpose_keyword": "收单清算款",
@@ -103,7 +103,7 @@ NET_AMOUNT_PATTERN = r"交易净计金额[：:]\s*￥([\d,.]+)"
 TXN_COUNT_PATTERN = r"交易笔数[：:]\s*(\d+)\s*笔"
 PURPOSE_PROJECT_PATTERN = rf"收单清算款{MERCHANT_ID}(\d{{4}})"
 
-# POS文件日期提取（SHOP.105731065130066.20260525.zip → 20260525）
+# POS文件日期提取（SHOP.<商户号>.20260525.zip → 20260525）
 POS_FILE_DATE_PATTERN = r"\.(\d{8})\.zip"
 
 # 匹配参数
@@ -173,13 +173,13 @@ def test_project_mapping():
 
 
 def test_merchant_id():
-    assert MERCHANT_ID == "105731065130066"
+    assert MERCHANT_ID == "<商户号>"
     assert len(MERCHANT_ID) == 15
 
 
 def test_bank_accounts():
-    assert "建行0354" in BANK_ACCOUNTS
-    acct = BANK_ACCOUNTS["建行0354"]
+    assert "建行A户" in BANK_ACCOUNTS
+    acct = BANK_ACCOUNTS["建行A户"]
     assert len(acct["pdf_files"]) == 4
     assert acct["receipt_header"] == "中国建设银行单位客户专用回单"
     assert acct["pos_purpose_keyword"] == "收单清算款"
@@ -241,7 +241,7 @@ from config import (
 class ReceiptRecord:
     """单张POS清算回单的结构化记录。"""
     receipt_id: str             # 回单编号 No：XXXX
-    bank: str                   # 银行标识（建行0354等）
+    bank: str                   # 银行标识（建行A户等）
     receipt_date: date          # 回单日期
     gross_amount: Decimal       # 交易金额
     fee_amount: Decimal         # 手续费
@@ -325,7 +325,7 @@ def _extract_receipt_text(page, y_top: float, y_bottom: float) -> str:
     return cropped.extract_text() or ""
 
 
-def parse_pdf(pdf_path: Path, bank_name: str = "建行0354") -> list[ReceiptRecord]:
+def parse_pdf(pdf_path: Path, bank_name: str = "建行A户") -> list[ReceiptRecord]:
     """解析银行回单PDF，返回所有POS清算回单列表。
 
     只返回"用途"含"收单清算款"的POS清算回单，其他回单跳过。
@@ -392,7 +392,7 @@ def parse_pdf(pdf_path: Path, bank_name: str = "建行0354") -> list[ReceiptReco
     return records
 
 
-def parse_all_pdfs(pdf_dir: Path, bank_name: str = "建行0354") -> list[ReceiptRecord]:
+def parse_all_pdfs(pdf_dir: Path, bank_name: str = "建行A户") -> list[ReceiptRecord]:
     """解析目录下所有PDF文件。"""
     from config import BANK_ACCOUNTS
     all_records: list[ReceiptRecord] = []
@@ -422,7 +422,7 @@ from conftest import BANK_PDF_DIR
 
 
 # 测试样本PDF
-SAMPLE_PDF = BANK_PDF_DIR / "云南0354建行2026.5.1-6.15回单.pdf"
+SAMPLE_PDF = BANK_PDF_DIR / "云南A户建行2026.5.1-6.15回单.pdf"
 
 
 def test_parse_decimal():
@@ -443,12 +443,12 @@ def test_parse_pdf_finds_pos_receipts():
         import pytest
         pytest.skip(f"样本PDF不存在: {SAMPLE_PDF}")
     
-    records = parse_pdf(SAMPLE_PDF, "建行0354")
+    records = parse_pdf(SAMPLE_PDF, "建行A户")
     assert len(records) > 0, "应至少找到1张POS清算回单"
     
     # 验证第一条记录的字段
     r = records[0]
-    assert r.bank == "建行0354"
+    assert r.bank == "建行A户"
     assert r.receipt_date == date(2026, 5, 1)
     assert r.project_code == "0002"
     assert r.project_name == "金阶"
@@ -465,7 +465,7 @@ def test_parse_pdf_skips_non_pos_receipts():
         import pytest
         pytest.skip(f"样本PDF不存在: {SAMPLE_PDF}")
     
-    records = parse_pdf(SAMPLE_PDF, "建行0354")
+    records = parse_pdf(SAMPLE_PDF, "建行A户")
     # 所有记录都应含"收单清算款"
     for r in records:
         assert "收单清算款" in r.raw_text
@@ -477,7 +477,7 @@ def test_parse_pdf_records_have_coordinates():
         import pytest
         pytest.skip(f"样本PDF不存在: {SAMPLE_PDF}")
     
-    records = parse_pdf(SAMPLE_PDF, "建行0354")
+    records = parse_pdf(SAMPLE_PDF, "建行A户")
     for r in records:
         assert r.y_top > 0
         assert r.y_bottom > r.y_top
@@ -567,7 +567,7 @@ def _parse_decimal(value) -> Decimal:
 
 
 def _extract_date_from_filename(filename: str) -> date | None:
-    """从文件名提取日期：SHOP.105731065130066.20260525.zip → date(2026,5,25)。"""
+    """从文件名提取日期：SHOP.<商户号>.20260525.zip → date(2026,5,25)。"""
     m = re.search(POS_FILE_DATE_PATTERN, filename)
     if not m:
         # 也尝试无.zip后缀的情况（已解压的xlsx）
@@ -741,11 +741,11 @@ from conftest import POS_06_DIR
 
 
 # 测试样本：06目录下的zip
-SAMPLE_ZIP = POS_06_DIR / "SHOP.105731065130066.20260525.zip"
+SAMPLE_ZIP = POS_06_DIR / "SHOP.<商户号>.20260525.zip"
 
 
 def test_extract_date_from_filename():
-    d = _extract_date_from_filename("SHOP.105731065130066.20260525.zip")
+    d = _extract_date_from_filename("SHOP.<商户号>.20260525.zip")
     assert d == date(2026, 5, 25)
 
 
@@ -1126,7 +1126,7 @@ from config import REPORTS_DIR
 def _make_receipt(d, proj, net, count=1):
     """构造测试用回单记录。"""
     return ReceiptRecord(
-        receipt_id="test", bank="建行0354", receipt_date=d,
+        receipt_id="test", bank="建行A户", receipt_date=d,
         gross_amount=net, fee_amount=Decimal("0"), net_amount=net,
         txn_count=count, project_code=proj, project_name="",
         purpose="", pdf_path="test.pdf", page_index=0,
@@ -1203,12 +1203,12 @@ def test_full_pipeline_with_real_data():
     from pos_data_loader import load_pos_subtotals
     from conftest import BANK_PDF_DIR, POS_06_DIR
 
-    sample_pdf = BANK_PDF_DIR / "云南0354建行2026.5.1-6.15回单.pdf"
+    sample_pdf = BANK_PDF_DIR / "云南A户建行2026.5.1-6.15回单.pdf"
     if not sample_pdf.exists() or not POS_06_DIR.exists():
         import pytest
         pytest.skip("样本数据不存在")
 
-    receipts = parse_pdf(sample_pdf, "建行0354")
+    receipts = parse_pdf(sample_pdf, "建行A户")
     pos_subtotals = load_pos_subtotals(POS_06_DIR)
     
     if len(receipts) < 5:
@@ -1275,7 +1275,7 @@ def main():
 
     # 1. 解析银行回单PDF
     print("\n[1/4] 解析银行回单PDF...")
-    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行0354")
+    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行A户")
     print(f"  找到POS清算回单: {len(receipts)} 张")
 
     if not receipts:
@@ -1477,7 +1477,7 @@ from bank_receipt_parser import parse_pdf
 from conftest import BANK_PDF_DIR
 
 
-SAMPLE_PDF = BANK_PDF_DIR / "云南0354建行2026.5.1-6.15回单.pdf"
+SAMPLE_PDF = BANK_PDF_DIR / "云南A户建行2026.5.1-6.15回单.pdf"
 
 
 def test_crop_single_receipt():
@@ -1487,7 +1487,7 @@ def test_crop_single_receipt():
         pytest.skip(f"样本PDF不存在: {SAMPLE_PDF}")
 
     # 先解析获取第一条回单的坐标
-    receipts = parse_pdf(SAMPLE_PDF, "建行0354")
+    receipts = parse_pdf(SAMPLE_PDF, "建行A户")
     assert len(receipts) > 0
     r = receipts[0]
 
@@ -1572,7 +1572,7 @@ def main():
 
     # 1. 解析回单获取坐标
     print("\n[1/3] 解析回单获取裁切坐标...")
-    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行0354")
+    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行A户")
     print(f"  POS清算回单: {len(receipts)} 张")
 
     # 2. 批量裁切
@@ -1808,7 +1808,7 @@ from config import MERGED_DIR
 
 def _make_receipt(d, proj_name, proj_code, net, rid="test"):
     return ReceiptRecord(
-        receipt_id=rid, bank="建行0354", receipt_date=d,
+        receipt_id=rid, bank="建行A户", receipt_date=d,
         gross_amount=net, fee_amount=Decimal("0"), net_amount=net,
         txn_count=1, project_code=proj_code, project_name=proj_name,
         purpose="", pdf_path="test.pdf", page_index=0,
@@ -1915,7 +1915,7 @@ def main():
 
     # 1. 重新解析+匹配（确保数据一致）
     print("\n[1/4] 解析回单+POS数据...")
-    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行0354")
+    receipts = parse_all_pdfs(WORKSPACE_ROOT, "建行A户")
     pos_subtotals = load_pos_subtotals(POS_STATEMENTS_DIR)
     print(f"  回单: {len(receipts)} 张, POS小计: {len(pos_subtotals)} 条")
 

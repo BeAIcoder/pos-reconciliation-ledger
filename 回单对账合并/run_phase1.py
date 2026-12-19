@@ -20,7 +20,7 @@ def main():
     print("阶段1：回单解析 + POS匹配 + 可行性验证")
     print("=" * 60)
 
-    # 1. 解析银行回单PDF（所有已配置银行：建行0354+0956）
+    # 1. 解析银行回单PDF（所有已配置账户，见 config.BANK_ACCOUNTS）
     print("\n[1/4] 解析银行回单PDF...")
     receipts = parse_all_banks(WORKSPACE_ROOT)
     print(f"  找到POS清算回单: {len(receipts)} 张")

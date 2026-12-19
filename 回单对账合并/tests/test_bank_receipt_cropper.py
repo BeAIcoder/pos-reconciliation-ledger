@@ -3,18 +3,19 @@ from pathlib import Path
 
 from bank_receipt_cropper import crop_single_receipt, verify_cropped_pdf
 from bank_receipt_parser import parse_pdf
-from conftest import BANK_PDF_DIR
+from conftest import account_names, find_configured_pdf
 
-
-SAMPLE_PDF = BANK_PDF_DIR / "云南0354建行2026.5.1-6.15回单.pdf"
+_BANKS = account_names()
+SAMPLE_BANK = _BANKS[0] if _BANKS else None
+SAMPLE_PDF = find_configured_pdf("5.1-6.15", bank=SAMPLE_BANK) if SAMPLE_BANK else None
 
 
 def test_crop_single_receipt():
-    if not SAMPLE_PDF.exists():
+    if SAMPLE_PDF is None or not SAMPLE_PDF.exists():
         import pytest
-        pytest.skip(f"样本PDF不存在: {SAMPLE_PDF}")
+        pytest.skip("样本PDF不存在")
 
-    receipts = parse_pdf(SAMPLE_PDF, "建行0354")
+    receipts = parse_pdf(SAMPLE_PDF, SAMPLE_BANK)
     assert len(receipts) > 0
     r = receipts[0]
 

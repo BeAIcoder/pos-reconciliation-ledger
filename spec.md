@@ -309,7 +309,7 @@ pyinstaller --onefile --console --name "POS对账一键运行" ^
 |--------------|----------|
 | 步骤1 生成台账 | `generate_pos_ledger.py` + `生成POS台账.bat`（不变） |
 | 步骤2 差异分析 | `analyze_pos_reconciliation.py` + `分析POS差异.bat`（不变） |
-| 步骤3 批量打印PDF | `merge_pos_pdf_v4.py`（新版，Excel COM 转 PDF 按终端分组合并）+ `生成POS对账单合并PDF.bat`；旧版 `merge_pos_pdf.py`（ReportLab，无 COM 依赖）仍保留 |
+| 步骤3 批量打印PDF | `merge_pos_pdf_v4.py`（新版，Excel COM 转 PDF 按终端分组合并）+ `生成POS对账单合并PDF.bat`；旧版 `merge_pos_pdf.py`（ReportLab，无 COM 依赖）已于 2026-12-19 归档至 `_归档/merge_pos_pdf.py`（全仓无引用，仅作回退参考） |
 
 **新增子项目：回单对账合并/**（银行回单与 POS 对账单逐笔匹配合并 PDF，三阶段）
 

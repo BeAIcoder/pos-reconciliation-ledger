@@ -1,3 +1,4 @@
+# 【已归档 2026-12-19】旧版 POS 对账单合并 PDF 生成器（ReportLab 路线，全仓无引用）；替代者：merge_pos_pdf_v4.py（Excel COM 路线），仅作无 COM 环境回退参考保留。
 """POS刷卡对账单合并PDF生成器（2026年7月）
 
 技术路线：openpyxl读取样式 → ReportLab Platypus Table渲染 → pypdf合并

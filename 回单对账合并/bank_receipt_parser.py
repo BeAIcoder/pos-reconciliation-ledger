@@ -17,7 +17,6 @@ from config import (
     NET_AMOUNT_PATTERN,
     TXN_COUNT_PATTERN,
     PURPOSE_PROJECT_PATTERN,
-    MERCHANT_ID,
     PROJECT_BY_POS_CODE,
 )
 
@@ -26,7 +25,7 @@ from config import (
 class ReceiptRecord:
     """单张POS清算回单的结构化记录。"""
     receipt_id: str             # 回单编号 No：XXXX
-    bank: str                   # 银行标识（建行0354等）
+    bank: str                   # 银行标识（本机配置 BANK_ACCOUNTS 的账户标签）
     receipt_date: date          # 回单日期
     gross_amount: Decimal       # 交易金额
     fee_amount: Decimal         # 手续费
@@ -127,10 +126,11 @@ def _extract_purpose(text: str) -> str:
     return purpose.strip()
 
 
-def parse_pdf(pdf_path: Path, bank_name: str = "建行0354") -> list[ReceiptRecord]:
+def parse_pdf(pdf_path: Path, bank_name: str = "") -> list[ReceiptRecord]:
     """解析银行回单PDF，返回所有POS清算回单列表。
 
     只返回"用途"含"收单清算款"的POS清算回单，其他回单跳过。
+    bank_name 为本机配置的账户标签（config.BANK_ACCOUNTS 的键）。
     """
     records: list[ReceiptRecord] = []
 
@@ -190,8 +190,8 @@ def parse_pdf(pdf_path: Path, bank_name: str = "建行0354") -> list[ReceiptReco
     return records
 
 
-def parse_all_pdfs(pdf_dir: Path, bank_name: str = "建行0354") -> list[ReceiptRecord]:
-    """解析指定银行的所有PDF文件。"""
+def parse_all_pdfs(pdf_dir: Path, bank_name: str = "") -> list[ReceiptRecord]:
+    """解析指定账户在 pdf_dir 下的所有回单PDF文件。"""
     from config import BANK_ACCOUNTS
     all_records: list[ReceiptRecord] = []
     acct = BANK_ACCOUNTS.get(bank_name, {})
@@ -203,11 +203,13 @@ def parse_all_pdfs(pdf_dir: Path, bank_name: str = "建行0354") -> list[Receipt
 
 
 def parse_all_banks(pdf_dir: Path) -> list[ReceiptRecord]:
-    """解析所有已配置银行的PDF文件，返回合并的回单记录列表。
+    """解析所有已配置账户的回单PDF文件，返回合并的回单记录列表。
 
-    遍历config.BANK_ACCOUNTS中的每个银行，调用parse_pdf提取POS清算回单。
+    遍历 config.BANK_ACCOUNTS 中的每个账户，调用 parse_pdf 提取 POS 清算回单。
+    本机敏感配置（MERCHANT_ID / BANK_ACCOUNTS）缺失时抛出明确错误。
     """
-    from config import BANK_ACCOUNTS
+    from config import BANK_ACCOUNTS, ensure_secrets_configured
+    ensure_secrets_configured()
     all_records: list[ReceiptRecord] = []
     for bank_name in BANK_ACCOUNTS:
         all_records.extend(parse_all_pdfs(pdf_dir, bank_name))

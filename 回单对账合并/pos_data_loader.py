@@ -16,7 +16,6 @@ import openpyxl
 
 from config import (
     PROJECT_BY_POS_CODE,
-    MERCHANT_ID,
     POS_FILE_DATE_PATTERN,
 )
 

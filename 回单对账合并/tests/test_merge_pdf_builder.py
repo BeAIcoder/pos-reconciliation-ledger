@@ -12,7 +12,7 @@ from config import MERGED_DIR
 
 def _make_receipt(d, proj_name, proj_code, net, rid="test"):
     return ReceiptRecord(
-        receipt_id=rid, bank="建行0354", receipt_date=d,
+        receipt_id=rid, bank="测试银行", receipt_date=d,
         gross_amount=net, fee_amount=Decimal("0"), net_amount=net,
         txn_count=1, project_code=proj_code, project_name=proj_name,
         purpose="", pdf_path="test.pdf", page_index=0,

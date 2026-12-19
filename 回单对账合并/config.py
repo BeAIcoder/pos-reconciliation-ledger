@@ -1,7 +1,26 @@
-"""回单对账合并项目配置。"""
+"""回单对账合并项目配置。
+
+敏感项外置（本文件入库 git，不含真实商户号与银行账户标识）：
+  真实值由项目根目录的本机配置注入，沿用「本机配置.py」双源解析：
+    1. 本机配置.py        —— 路径配置（DATA_ROOT / YEAR_DIR），可携带同名敏感项
+    2. 本机配置.local.py  —— 敏感项覆盖文件（不入库，.gitignore 已忽略；同名变量优先）
+  本地配置可提供的变量：
+    MERCHANT_ID     POS 收单商户编号（15 位数字）
+    BANK_ACCOUNTS   银行账户配置字典（键为账户标签，如 "建行<账号尾号>"）：
+                    {
+                        "<账户标签>": {
+                            "pdf_files": [...],             # 可选，显式回单 PDF 清单（相对 WORKSPACE_ROOT）
+                            "receipt_header": "...",        # 可选，默认见 DEFAULT_ACCOUNT_SETTINGS
+                            "pos_purpose_keyword": "...",   # 可选，默认见 DEFAULT_ACCOUNT_SETTINGS
+                        },
+                    }
+  缺省时 MERCHANT_ID 为空字符串、BANK_ACCOUNTS 为空字典（脱敏占位），
+  SECRETS_CONFIGURED=False；管线入口会经 ensure_secrets_configured() 给出明确报错。
+"""
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 # 项目映射：POS终端编号后4位 → 项目名
@@ -11,30 +30,10 @@ PROJECT_BY_POS_CODE: dict[str, str] = {
     "0006": "茶马",
 }
 
-# 商户编号
-MERCHANT_ID = "105731065130066"
-
-# 银行账户配置（建行0354=金阶/茶马清算，建行0956=园城清算）
-BANK_ACCOUNTS: dict[str, dict] = {
-    "建行0354": {
-        "pdf_files": [
-            "云南0354建行2026.1-3回单.pdf",
-            "云南0354建行2026.4回单.pdf",
-            "云南0354建行2026.5.1-6.15回单.pdf",
-            "云南0354建行6.15-6.30回单(1).pdf",
-        ],
-        "receipt_header": "中国建设银行单位客户专用回单",
-        "pos_purpose_keyword": "收单清算款",
-    },
-    "建行0956": {
-        "pdf_files": [
-            "云南0956建行2026.1-3回单.pdf",
-            "云南0956建行2026.4回单.pdf",
-            "云南0956建行2026.5.1-6.15回单.pdf",
-        ],
-        "receipt_header": "中国建设银行单位客户专用回单",
-        "pos_purpose_keyword": "收单清算款",
-    },
+# 银行账户公共属性默认值（非敏感；本地配置每个账户可单独覆盖）
+DEFAULT_ACCOUNT_SETTINGS: dict[str, str] = {
+    "receipt_header": "中国建设银行单位客户专用回单",
+    "pos_purpose_keyword": "收单清算款",
 }
 
 # 正则模式
@@ -45,9 +44,8 @@ GROSS_AMOUNT_PATTERN = r"交易金额[：:]\s*￥([\d,.]+)"
 FEE_AMOUNT_PATTERN = r"手续费[：:]\s*￥([\d,.]+)"
 NET_AMOUNT_PATTERN = r"交易净计金额[：:]\s*￥([\d,.]+)"
 TXN_COUNT_PATTERN = r"交易笔数[：:]\s*(\d+)\s*笔"
-PURPOSE_PROJECT_PATTERN = rf"收单清算款{MERCHANT_ID}(\d{{4}})"
 
-# POS文件日期提取（SHOP.105731065130066.20260525.zip → 20260525）
+# POS文件日期提取（SHOP.<商户号>.20260525.zip → 20260525）
 POS_FILE_DATE_PATTERN = r"\.(\d{8})\.zip"
 
 # 匹配参数
@@ -55,23 +53,59 @@ DATE_TOLERANCE_DAYS = 2
 AMOUNT_TOLERANCE = 0.01
 
 # 路径 —— 双源解析：
-# 优先读上层「本机配置.py」（资产库部署形态，换机只改那一个文件）；
+# 优先读上层「本机配置.py / 本机配置.local.py」（资产库部署形态，换机只改本机配置）；
 # 找不到则按目录结构相对推算（网盘工作目录部署形态，行为与旧版完全一致）。
 PROJECT_ROOT = Path(__file__).parent
 
+_LOCAL_CONFIG_FILES = ("本机配置.py", "本机配置.local.py")
+_LOCAL_CONFIG_KEYS = ("DATA_ROOT", "YEAR_DIR", "MERCHANT_ID", "BANK_ACCOUNTS")
 
-def _load_local_config() -> tuple[Path | None, Path | None]:
-    """加载上层本机配置.py，返回 (DATA_ROOT, YEAR_DIR)；不存在则返回 (None, None)。"""
-    local_cfg = PROJECT_ROOT.parent / "本机配置.py"
-    if not local_cfg.exists():
-        return None, None
-    spec = importlib.util.spec_from_file_location("本机配置", local_cfg)
+
+def _load_module(path: Path):
+    """按文件路径加载 Python 模块。"""
+    mod_name = "pos_local_cfg_" + path.stem.replace(".", "_")
+    spec = importlib.util.spec_from_file_location(mod_name, path)
+    if spec is None or spec.loader is None:
+        return None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)  # type: ignore[union-attr]
-    return mod.DATA_ROOT, mod.YEAR_DIR
+    return mod
 
 
-_DATA_ROOT, _CFG_YEAR_DIR = _load_local_config()
+def _load_local_config() -> dict:
+    """读取 本机配置.py 与 本机配置.local.py（后者同名变量覆盖前者）。"""
+    values: dict = {}
+    for filename in _LOCAL_CONFIG_FILES:
+        cfg_path = PROJECT_ROOT.parent / filename
+        if not cfg_path.exists():
+            continue
+        mod = _load_module(cfg_path)
+        if mod is None:
+            continue
+        for key in _LOCAL_CONFIG_KEYS:
+            if hasattr(mod, key):
+                values[key] = getattr(mod, key)
+    return values
+
+
+def _normalize_bank_accounts(raw: dict | None) -> dict[str, dict]:
+    """补全每个账户的默认属性；忽略键为非空字符串以外的非法项。"""
+    accounts: dict[str, dict] = {}
+    for name, item in (raw or {}).items():
+        if not isinstance(name, str) or not name or not isinstance(item, dict):
+            continue
+        merged: dict = dict(DEFAULT_ACCOUNT_SETTINGS)
+        merged["pdf_files"] = []
+        merged.update(item)
+        merged["pdf_files"] = list(merged.get("pdf_files") or [])
+        accounts[name] = merged
+    return accounts
+
+
+_LOCAL_CFG = _load_local_config()
+
+_DATA_ROOT = _LOCAL_CFG.get("DATA_ROOT")
+_CFG_YEAR_DIR = _LOCAL_CFG.get("YEAR_DIR")
 
 if _DATA_ROOT is not None and _CFG_YEAR_DIR is not None:
     # 资产库部署：路径来自 本机配置.py
@@ -81,6 +115,32 @@ else:
     # 网盘工作目录部署：沿用相对推算（2026年/回单对账合并/ → 上4层）
     YEAR_DIR = PROJECT_ROOT.parent  # 2026年/
     WORKSPACE_ROOT = YEAR_DIR.parent.parent.parent  # 0x09收款认领/
+
+# 商户编号（敏感项）：来自本机配置；未配置时为空字符串（脱敏占位）
+MERCHANT_ID: str = str(_LOCAL_CFG.get("MERCHANT_ID") or "").strip()
+
+# 银行账户配置（敏感项）：账户标签 → 配置项；未配置时为空字典（脱敏占位）
+BANK_ACCOUNTS: dict[str, dict] = _normalize_bank_accounts(_LOCAL_CFG.get("BANK_ACCOUNTS"))
+
+# 敏感项是否齐备（管线入口据此给出明确配置提示）
+SECRETS_CONFIGURED: bool = bool(MERCHANT_ID) and bool(BANK_ACCOUNTS)
+
+# 商户号 + 项目代码（POS编号后4位）提取；未配置商户号时用永不匹配的占位正则
+PURPOSE_PROJECT_PATTERN = (
+    rf"收单清算款{re.escape(MERCHANT_ID)}(\d{{4}})" if MERCHANT_ID else r"收单清算款(?!)"
+)
+
+
+def ensure_secrets_configured() -> None:
+    """管线入口调用：本机敏感配置缺失时给出明确报错。"""
+    if SECRETS_CONFIGURED:
+        return
+    raise RuntimeError(
+        "缺少本机敏感配置（MERCHANT_ID / BANK_ACCOUNTS）。"
+        "请在项目根目录创建 本机配置.local.py（不入库，.gitignore 已忽略），"
+        "写入真实商户号与银行账户配置；格式说明见 本机配置.py 头部注释 与 换电脑迁移指南.md。"
+    )
+
 
 OUTPUT_DIR = PROJECT_ROOT / "output"
 REPORTS_DIR = OUTPUT_DIR / "reports"

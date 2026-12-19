@@ -41,7 +41,7 @@ python -m pytest tests/ -v
 
 | 文件 | 职责 |
 |------|------|
-| config.py | 配置：项目映射、银行账户(0354+0956)、正则、路径 |
+| config.py | 配置：项目映射、银行账户默认项、正则、路径（商户号/账户标识由本机配置注入） |
 | bank_receipt_parser.py | 银行回单PDF→ReceiptRecord（支持多银行） |
 | pos_data_loader.py | POS zip/xlsx→PosSubtotal（表头驱动+自动去重） |
 | receipt_pos_matcher.py | 回单↔POS匹配+对账报告 |
@@ -65,7 +65,7 @@ python -m pytest tests/ -v
 
 ```
 银行回单PDF → bank_receipt_parser → ReceiptRecord
-  (建行0354+0956)                        ↓
+  (建行A户+B户)                        ↓
                           pos_data_loader → PosSubtotal → receipt_pos_matcher → MatchResult
 POS zip/xlsx                              ↑                              ↓
   └→ pos_pdf_generator → 按日POS PDF    │             bank_receipt_cropper
@@ -89,14 +89,19 @@ POS zip/xlsx                              ↑                              ↓
 
 | 银行 | 账户 | 用途 | PDF格式 |
 |------|------|------|---------|
-| 建行0354 | 53050194503900000354 | 金阶(0002)+茶马(0006)POS清算 | 建行专用回单 |
-| 建行0956 | 53050194503600000956 | 园城(0005)POS清算 | 建行专用回单（同格式） |
+| 建行A户 | <建行A户账号> | 金阶(0002)+茶马(0006)POS清算 | 建行专用回单 |
+| 建行B户 | <建行B户账号> | 园城(0005)POS清算 | 建行专用回单（同格式） |
 
 中行和平安银行账户不含POS清算回单，无需处理。
 
+> **敏感信息外置（2026-12-19）**：真实商户号与银行账户标识（即上表的 A 户 / B 户）不再写进源码。
+> `config.py` 只保留脱敏占位与默认属性；真实值由项目根目录 `本机配置.local.py`（不入库，`.gitignore` 已忽略）
+> 注入，其次读 `本机配置.py` 同名变量。格式见 `本机配置.py` 头部注释与 `../换电脑迁移指南.md`。
+> 未配置时 `MERCHANT_ID` 为空、`BANK_ACCOUNTS` 为空字典，管线入口 `parse_all_banks` 会抛出明确报错。
+
 ## 已验证结果
 
-- 建行0354+0956共7份PDF（2026年1-6月）
+- 建行A户+B户共7份PDF（2026年1-6月）
 - 119张POS清算回单，100%匹配率
 - 裁切单笔回单PDF + 按日POS对账单PDF
 - 生成3个项目合并PDF：茶马、园城、金阶
@@ -118,8 +123,8 @@ POS zip/xlsx                              ↑                              ↓
 处理07目录的银行回单PDF，按终端和日期匹配进已有的POS对账单PDF（merge_pos_pdf_v4.py产出）。
 
 **数据（07月）**：
-- 云南0354建行2026.7回单.pdf → 14笔茶马(0006)
-- 云南0956建行2026.7回单.pdf → 3笔园城(0005)
+- 云南A户建行2026.7回单.pdf → 14笔茶马(0006)
+- 云南B户建行2026.7回单.pdf → 3笔园城(0005)
 - 07月无金阶(0002)POS清算
 
 **结果**：

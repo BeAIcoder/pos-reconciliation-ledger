@@ -17,7 +17,7 @@ from config import REPORTS_DIR
 
 def _make_receipt(d, proj, net, count=1):
     return ReceiptRecord(
-        receipt_id="test", bank="建行0354", receipt_date=d,
+        receipt_id="test", bank="测试银行", receipt_date=d,
         gross_amount=net, fee_amount=Decimal("0"), net_amount=net,
         txn_count=count, project_code=proj, project_name="",
         purpose="", pdf_path="test.pdf", page_index=0,
@@ -95,14 +95,16 @@ def test_full_pipeline_with_real_data():
     """
     from bank_receipt_parser import parse_pdf
     from pos_data_loader import load_pos_subtotals
-    from conftest import BANK_PDF_DIR, POS_05_DIR, POS_06_DIR
+    from conftest import POS_05_DIR, POS_06_DIR, account_names, find_configured_pdf
 
-    sample_pdf = BANK_PDF_DIR / "云南0354建行2026.5.1-6.15回单.pdf"
-    if not sample_pdf.exists() or not POS_05_DIR.exists() or not POS_06_DIR.exists():
+    banks = account_names()
+    sample_bank = banks[0] if banks else None
+    sample_pdf = find_configured_pdf("5.1-6.15", bank=sample_bank) if sample_bank else None
+    if sample_pdf is None or not sample_pdf.exists() or not POS_05_DIR.exists() or not POS_06_DIR.exists():
         import pytest
         pytest.skip("样本数据不存在")
 
-    receipts = parse_pdf(sample_pdf, "建行0354")
+    receipts = parse_pdf(sample_pdf, sample_bank)
 
     if len(receipts) < 5:
         import pytest

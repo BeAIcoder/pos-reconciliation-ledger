@@ -9,16 +9,20 @@ from pos_pdf_generator import (
 )
 from conftest import POS_06_DIR
 
+# 合成文件名（商户号用等长占位数字），验证日期提取
+SYNTHETIC_ZIP_NAME = "SHOP.000000000000000.20260525.zip"
+SYNTHETIC_XLSX_NAME = "SHOP.000000000000000.20260508.02.success.xlsx"
+
 
 def test_extract_date_from_zip():
     """验证从zip文件名提取日期。"""
-    d = _extract_date_from_pos_file("SHOP.105731065130066.20260525.zip")
+    d = _extract_date_from_pos_file(SYNTHETIC_ZIP_NAME)
     assert d == date(2026, 5, 25)
 
 
 def test_extract_date_from_xlsx():
     """验证从xlsx文件名提取日期。"""
-    d = _extract_date_from_pos_file("SHOP.105731065130066.20260508.02.success.xlsx")
+    d = _extract_date_from_pos_file(SYNTHETIC_XLSX_NAME)
     assert d == date(2026, 5, 8)
 
 
@@ -33,9 +37,9 @@ def test_find_pos_pdf_by_date():
     import tempfile
     tmpdir = Path(tempfile.mkdtemp())
 
-    # 创建模拟的按日POS PDF文件
-    (tmpdir / "SHOP.105731065130066.20260524.02.success.pdf").touch()
-    (tmpdir / "SHOP.105731065130066.20260525.02.success.pdf").touch()
+    # 创建模拟的按日POS PDF文件（文件名用合成商户号）
+    (tmpdir / "SHOP.000000000000000.20260524.02.success.pdf").touch()
+    (tmpdir / "SHOP.000000000000000.20260525.02.success.pdf").touch()
 
     try:
         # 回单日期2026-05-25，POS交易应在5-24（前1天）

@@ -8,6 +8,9 @@
 output/
 *.log
 
+# ── 本机敏感配置（真实商户号 / 银行账户标识，绝不入 git）──
+本机配置.local.py
+
 # ── Python ──
 __pycache__/
 *.py[cod]

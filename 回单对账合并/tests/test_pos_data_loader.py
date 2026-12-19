@@ -1,5 +1,4 @@
 """POS数据加载器测试。"""
-from pathlib import Path
 from datetime import date
 from decimal import Decimal
 
@@ -13,12 +12,15 @@ from pos_data_loader import (
 )
 from conftest import POS_06_DIR
 
+# 合成文件名（商户号用等长占位数字），验证日期提取
+SYNTHETIC_ZIP_NAME = "SHOP.000000000000000.20260525.zip"
 
-SAMPLE_ZIP = POS_06_DIR / "SHOP.105731065130066.20260525.zip"
+# 真实样本按日期 glob 定位，不写死商户号
+SAMPLE_ZIP = next(iter(sorted(POS_06_DIR.glob("SHOP.*.20260525.zip"))), None)
 
 
 def test_extract_date_from_filename():
-    d = _extract_date_from_filename("SHOP.105731065130066.20260525.zip")
+    d = _extract_date_from_filename(SYNTHETIC_ZIP_NAME)
     assert d == date(2026, 5, 25)
 
 
@@ -29,9 +31,9 @@ def test_parse_decimal():
 
 
 def test_parse_zip_extracts_subtotals():
-    if not SAMPLE_ZIP.exists():
+    if SAMPLE_ZIP is None or not SAMPLE_ZIP.exists():
         import pytest
-        pytest.skip(f"样本zip不存在: {SAMPLE_ZIP}")
+        pytest.skip("样本zip不存在")
 
     subtotals = parse_zip(SAMPLE_ZIP)
     assert len(subtotals) > 0

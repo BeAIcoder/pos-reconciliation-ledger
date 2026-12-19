@@ -33,7 +33,7 @@ DEFAULT_PROJECT_NAME = "茶马"
 
 
 def _extract_date_from_pos_file(filename: str) -> date | None:
-    """从POS文件名提取日期：SHOP.105731065130066.20260525.zip → date(2026,5,25)。"""
+    """从POS文件名提取日期：SHOP.<商户号>.20260525.zip → date(2026,5,25)。"""
     m = re.search(POS_FILE_DATE_PATTERN, filename)
     if not m:
         m = re.search(r"\.(\d{8})\.", filename)
@@ -62,7 +62,7 @@ def generate_pos_pdf_for_file(
     """将单个SHOP.*.xlsx转换为按日PDF。
 
     复用batch_print_pos_pdf.py的excel_to_pdf_subprocess（子进程调用win32com）。
-    输出文件名：SHOP.105731065130066.{YYYYMMDD}.pdf
+    输出文件名：与输入 xlsx 同名（SHOP.<商户号>.<YYYYMMDD>...pdf）
 
     Args:
         xlsx_path: xlsx文件路径（zip会先解压）

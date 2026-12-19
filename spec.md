@@ -329,7 +329,7 @@ pyinstaller --onefile --console --name "POS对账一键运行" ^
 **依赖**：Python 3.11+；pdfplumber、pypdf、openpyxl、reportlab、pymupdf；pywin32 + 本机 Excel（phase3 / merge_pos_pdf_v4 必需，无 Excel 时 POS 页为占位页）。
 
 **已知限制**：
-- 银行回单 PDF 文件名在 `回单对账合并/config.py` 硬编码（新增月份需改配置）
+- 银行回单 PDF 自动发现（2026-12-19 起）：`pdf_files` 留空时按约定目录（`回单/`、年度目录各月份）与文件名规则（`云南<尾号>建行<期间>回单.pdf`）扫描并做页眉内容校验，新增月份零配置；仍可用 `本机配置.local.py` 的显式 `pdf_files` 清单覆盖（旧“新增月份需改配置”限制已解除）
 - 跨期回单（清算日超出对账单日期范围）无法匹配，需人工复核
 - 建行 0354 流水含金阶+园城+茶马三项目，明细账只导出部分项目时支出侧对不上
 

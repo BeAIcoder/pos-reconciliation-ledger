@@ -126,13 +126,21 @@ def _extract_purpose(text: str) -> str:
     return purpose.strip()
 
 
-def parse_pdf(pdf_path: Path, bank_name: str = "") -> list[ReceiptRecord]:
+def parse_pdf(
+    pdf_path: Path,
+    bank_name: str = "",
+    *,
+    rel_path: str | None = None,
+) -> list[ReceiptRecord]:
     """解析银行回单PDF，返回所有POS清算回单列表。
 
     只返回"用途"含"收单清算款"的POS清算回单，其他回单跳过。
     bank_name 为本机配置的账户标签（config.BANK_ACCOUNTS 的键）。
+    rel_path 为写进 ReceiptRecord.pdf_path 的来源标识（缺省用文件名）；
+    批量解析时传相对 WORKSPACE_ROOT 的路径，供裁切/报告定位子目录中的回单 PDF。
     """
     records: list[ReceiptRecord] = []
+    source_pdf = rel_path if rel_path else pdf_path.name
 
     with pdfplumber.open(pdf_path) as pdf:
         for page_idx, page in enumerate(pdf.pages):
@@ -180,7 +188,7 @@ def parse_pdf(pdf_path: Path, bank_name: str = "") -> list[ReceiptRecord]:
                     project_code=project_code,
                     project_name=project_name,
                     purpose=purpose,
-                    pdf_path=pdf_path.name,
+                    pdf_path=source_pdf,
                     page_index=page_idx,
                     y_top=y_top,
                     y_bottom=y_bottom,
@@ -190,20 +198,47 @@ def parse_pdf(pdf_path: Path, bank_name: str = "") -> list[ReceiptRecord]:
     return records
 
 
+def _dedupe_receipts(records: list[ReceiptRecord]) -> list[ReceiptRecord]:
+    """跨 PDF 去重：同一 receipt_id（回单编号）只保留首次出现的一条。"""
+    seen: set[str] = set()
+    result: list[ReceiptRecord] = []
+    for r in records:
+        if r.receipt_id in seen:
+            continue
+        seen.add(r.receipt_id)
+        result.append(r)
+    return result
+
+
 def parse_all_pdfs(pdf_dir: Path, bank_name: str = "") -> list[ReceiptRecord]:
-    """解析指定账户在 pdf_dir 下的所有回单PDF文件。"""
+    """解析指定账户的所有回单PDF文件。
+
+    账户配置了显式 pdf_files 清单时照旧用清单；清单留空/缺省时按约定目录自动发现
+    （见 receipt_discovery.resolve_account_pdf_files）。
+    ReceiptRecord.pdf_path 记为相对 pdf_dir 的路径，裁切/报告按此定位回单 PDF。
+    单个异常 PDF 解析失败时打印提示并跳过，不中断整批解析。
+    """
     from config import BANK_ACCOUNTS
-    all_records: list[ReceiptRecord] = []
+    from receipt_discovery import resolve_account_pdf_files
+
     acct = BANK_ACCOUNTS.get(bank_name, {})
-    for pdf_file in acct.get("pdf_files", []):
-        pdf_path = pdf_dir / pdf_file
-        if pdf_path.exists():
-            all_records.extend(parse_pdf(pdf_path, bank_name))
-    return all_records
+    all_records: list[ReceiptRecord] = []
+    for pdf_path in resolve_account_pdf_files(pdf_dir, bank_name, acct):
+        if not pdf_path.exists():
+            continue
+        try:
+            rel_path = pdf_path.relative_to(pdf_dir).as_posix()
+        except ValueError:
+            rel_path = str(pdf_path)
+        try:
+            all_records.extend(parse_pdf(pdf_path, bank_name, rel_path=rel_path))
+        except Exception as exc:
+            print(f"  解析失败(跳过) {pdf_path.name}: {exc}")
+    return _dedupe_receipts(all_records)
 
 
 def parse_all_banks(pdf_dir: Path) -> list[ReceiptRecord]:
-    """解析所有已配置账户的回单PDF文件，返回合并的回单记录列表。
+    """解析所有已配置账户的回单PDF文件，返回合并（按 receipt_id 去重）的回单记录列表。
 
     遍历 config.BANK_ACCOUNTS 中的每个账户，调用 parse_pdf 提取 POS 清算回单。
     本机敏感配置（MERCHANT_ID / BANK_ACCOUNTS）缺失时抛出明确错误。
@@ -213,4 +248,4 @@ def parse_all_banks(pdf_dir: Path) -> list[ReceiptRecord]:
     all_records: list[ReceiptRecord] = []
     for bank_name in BANK_ACCOUNTS:
         all_records.extend(parse_all_pdfs(pdf_dir, bank_name))
-    return all_records
+    return _dedupe_receipts(all_records)

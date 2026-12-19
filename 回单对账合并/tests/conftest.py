@@ -11,12 +11,31 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(TESTS_DIR))
 
 from config import BANK_ACCOUNTS, WORKSPACE_ROOT, YEAR_DIR  # noqa: E402
+from receipt_discovery import resolve_account_pdf_files  # noqa: E402
 
 # 样本数据路径（数据根目录来自本机配置，换机不用改测试）
-# 回单 PDF 相对 WORKSPACE_ROOT 定位（config.BANK_ACCOUNTS 的 pdf_files 为相对路径）
+# 回单 PDF 相对 WORKSPACE_ROOT 定位（账户显式清单或自动发现结果）
 BANK_PDF_DIR = WORKSPACE_ROOT
 POS_05_DIR = YEAR_DIR / "05" / "POS"
 POS_06_DIR = YEAR_DIR / "06"
+
+_PDF_PATH_CACHE: dict[str | None, list[tuple[str, Path]]] = {}
+
+
+def configured_pdf_paths(bank: str | None = None) -> list[tuple[str, Path]]:
+    """[(账户标签, 回单PDF路径)]：显式清单优先，清单留空则自动发现（会话内缓存）。"""
+    if bank not in _PDF_PATH_CACHE:
+        names = [bank] if bank is not None else list(BANK_ACCOUNTS)
+        paths: list[tuple[str, Path]] = []
+        for name in names:
+            acct = BANK_ACCOUNTS.get(name, {})
+            paths.extend(
+                (name, p)
+                for p in resolve_account_pdf_files(WORKSPACE_ROOT, name, acct)
+                if p.exists()
+            )
+        _PDF_PATH_CACHE[bank] = paths
+    return _PDF_PATH_CACHE[bank]
 
 
 def account_names() -> list[str]:
@@ -25,13 +44,8 @@ def account_names() -> list[str]:
 
 
 def find_configured_pdf(*keywords: str, bank: str | None = None) -> Path | None:
-    """在 config.BANK_ACCOUNTS 的 pdf_files 清单中按文件名关键词找样本 PDF。"""
-    for name, acct in BANK_ACCOUNTS.items():
-        if bank is not None and name != bank:
-            continue
-        for rel in acct.get("pdf_files", []):
-            if all(k in rel for k in keywords):
-                path = BANK_PDF_DIR / rel
-                if path.exists():
-                    return path
+    """按文件名关键词在账户回单 PDF 中找样本（显式清单或自动发现结果）。"""
+    for _name, path in configured_pdf_paths(bank):
+        if all(k in path.name for k in keywords):
+            return path
     return None

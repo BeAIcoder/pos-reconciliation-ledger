@@ -9,7 +9,9 @@
     BANK_ACCOUNTS   银行账户配置字典（键为账户标签，如 "建行<账号尾号>"）：
                     {
                         "<账户标签>": {
+                            "account_tail": "<账号尾号>",   # 可选，自动发现用；缺省取账户标签末 4 位
                             "pdf_files": [...],             # 可选，显式回单 PDF 清单（相对 WORKSPACE_ROOT）
+                                                            #   留空/缺省 = 自动发现（见文末常量）
                             "receipt_header": "...",        # 可选，默认见 DEFAULT_ACCOUNT_SETTINGS
                             "pos_purpose_keyword": "...",   # 可选，默认见 DEFAULT_ACCOUNT_SETTINGS
                         },
@@ -47,6 +49,19 @@ TXN_COUNT_PATTERN = r"交易笔数[：:]\s*(\d+)\s*笔"
 
 # POS文件日期提取（SHOP.<商户号>.20260525.zip → 20260525）
 POS_FILE_DATE_PATTERN = r"\.(\d{8})\.zip"
+
+# ── 回单 PDF 自动发现（账户 pdf_files 留空/缺省时启用，见 receipt_discovery.py）──
+# 约定文件名：云南<账号尾号>建行<期间>回单....pdf
+#   （如 云南<尾号>建行2026.10回单.pdf / 云南<尾号>建行2026.1-3回单.pdf /
+#     云南<尾号>建行6.15-6.30回单(1).pdf；付款回单等非清算类文件名不匹配）
+RECEIPT_FILE_NAME_PATTERN = (
+    r"^云南(?P<tail>\d{4})建行(?:\d{4}\.)?\d{1,2}(?:\.\d{1,2})?"
+    r"(?:[-~–]\d{1,2}(?:\.\d{1,2})?)?回单(?:\(\d+\))?\.pdf$"
+)
+# 文件名日期识别：云南<尾号>建行2026.10回单.pdf → (2026, 10)；2026.1-3 → (2026, 1)
+RECEIPT_FILE_DATE_PATTERN = r"(?<!\d)(20\d{2})\.(\d{1,2})(?!\d)"
+# 无年份的区间命名：6.15-6.30 → 取起始月 6
+RECEIPT_FILE_MONTH_PATTERN = r"(?<!\d)(\d{1,2})\.(\d{1,2})\s*[-~–]\s*(\d{1,2})\.(\d{1,2})(?!\d)"
 
 # 匹配参数
 DATE_TOLERANCE_DAYS = 2
@@ -96,8 +111,13 @@ def _normalize_bank_accounts(raw: dict | None) -> dict[str, dict]:
             continue
         merged: dict = dict(DEFAULT_ACCOUNT_SETTINGS)
         merged["pdf_files"] = []
+        merged["account_tail"] = ""
         merged.update(item)
         merged["pdf_files"] = list(merged.get("pdf_files") or [])
+        if not merged["account_tail"]:
+            # 缺省从账户标签末尾 4 位数字推导（如 "建行0000" → "0000"）
+            m = re.search(r"(\d{4})$", name)
+            merged["account_tail"] = m.group(1) if m else str(merged["account_tail"] or "")
         accounts[name] = merged
     return accounts
 
@@ -115,6 +135,15 @@ else:
     # 网盘工作目录部署：沿用相对推算（2026年/回单对账合并/ → 上4层）
     YEAR_DIR = PROJECT_ROOT.parent  # 2026年/
     WORKSPACE_ROOT = YEAR_DIR.parent.parent.parent  # 0x09收款认领/
+
+# 回单 PDF 自动发现约定目录（账户 pdf_files 留空/缺省时启用）：
+#   (目录, 是否递归)；依次为 数据根目录本级（旧平铺布局）、回单归档目录（递归，含年份子目录）、
+#   年度数据目录（递归，含各月份工作目录）
+RECEIPT_AUTO_SEARCH_DIRS: tuple[tuple[Path, bool], ...] = (
+    (WORKSPACE_ROOT, False),
+    (WORKSPACE_ROOT / "回单", True),
+    (YEAR_DIR, True),
+)
 
 # 商户编号（敏感项）：来自本机配置；未配置时为空字符串（脱敏占位）
 MERCHANT_ID: str = str(_LOCAL_CFG.get("MERCHANT_ID") or "").strip()

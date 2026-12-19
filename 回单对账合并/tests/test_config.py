@@ -59,6 +59,17 @@ def test_normalize_bank_accounts_with_synthetic_data():
     assert _normalize_bank_accounts(None) == {}
 
 
+def test_normalize_bank_accounts_derives_account_tail():
+    merged = _normalize_bank_accounts({
+        "建行0000": {"pdf_files": []},
+        "无数字账户": {},
+        "显式尾号": {"account_tail": "9999"},
+    })
+    assert merged["建行0000"]["account_tail"] == "0000"
+    assert merged["无数字账户"]["account_tail"] == ""
+    assert merged["显式尾号"]["account_tail"] == "9999"
+
+
 def test_ensure_secrets_configured_raises_when_missing(monkeypatch):
     monkeypatch.setattr(cfg, "SECRETS_CONFIGURED", False)
     with pytest.raises(RuntimeError, match="本机配置.local.py"):

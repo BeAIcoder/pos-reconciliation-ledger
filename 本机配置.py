@@ -22,8 +22,13 @@
     MERCHANT_ID = "<15位POS收单商户号>"
     BANK_ACCOUNTS = {
         "建行<账号尾号>": {          # 账户标签（会显示在匹配报告的"银行"列）
+            "account_tail": "<账号尾号>",  # 自动发现用：回单文件名须含此 4 位尾号；
+                                           #   可省略，缺省取账户标签末尾 4 位数字
             "pdf_files": [],          # 可选：显式回单 PDF 清单（相对 WORKSPACE_ROOT）；
-                                      #   留空/缺省 = 使用自动发现
+                                      #   留空/缺省 = 自动发现（推荐，新增月份零配置）：
+                                      #   扫描 WORKSPACE_ROOT 本级、WORKSPACE_ROOT/回单（递归）、
+                                      #   YEAR_DIR 各月份目录（递归），按约定文件名
+                                      #   云南<尾号>建行<期间>回单.pdf 识别并做回单页眉校验
             # 以下两项可省略，默认值见 config.DEFAULT_ACCOUNT_SETTINGS
             # "receipt_header": "中国建设银行单位客户专用回单",
             # "pos_purpose_keyword": "收单清算款",

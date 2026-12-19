@@ -82,3 +82,11 @@
 - 顺带修正：`回单对账合并/tests/conftest.py` 样本路径改用 `config.WORKSPACE_ROOT / YEAR_DIR`（旧路径 `上4层` 指到 D:\ 导致 12 个数据用例长期 skip）；现全部真实数据用例可运行。
 - 验证：`pytest 回单对账合并/tests -q` → 35 passed（基线 21 passed, 12 skipped）；`run_phase1.py` → 119 张回单、100% 匹配率；`生成POS对账单合并PDF.bat` 未改动。
 - 遗留：回单对账合并 目录之外仍有个别真实商户号/账号明文（回单分类合并、使用说明、数据文件要求等），另案处理；回单 PDF 清单仍手工维护（迭代 4 自动发现）。
+
+## 2026-12-19：优化迭代 4 — 回单文件自动发现
+
+- 新增 `回单对账合并/receipt_discovery.py`：`pdf_files` 留空/缺省时按约定目录（`WORKSPACE_ROOT` 本级、`WORKSPACE_ROOT/回单/` 递归、`YEAR_DIR` 递归）扫描回单 PDF；文件名约定 `云南<账号尾号>建行<期间>回单....pdf`（`config.RECEIPT_FILE_NAME_PATTERN`），文件名日期识别（`RECEIPT_FILE_DATE_PATTERN`/`RECEIPT_FILE_MONTH_PATTERN`）用于按 `YEAR_DIR` 目标年份过滤与按期间排序；内容校验兜底 `validate_receipt_pdf`（正文须含 `receipt_header` 与 `pos_purpose_keyword`）；同内容副本按 SHA-256 去重。显式 `pdf_files` 清单保留为覆盖（非空即照旧用清单）。
+- `config.py`：新增自动发现常量；`_normalize_bank_accounts` 补 `account_tail`（缺省取账户标签末 4 位数字）。`bank_receipt_parser.py`：`parse_all_pdfs` 经 `resolve_account_pdf_files` 解析清单/自动发现；单个异常 PDF 跳过并打印；`_dedupe_receipts` 按 `receipt_id` 跨 PDF 去重（补 README 已声称但未实现的去重）；`ReceiptRecord.pdf_path` 记为相对 `WORKSPACE_ROOT` 路径（修复子目录回单裁切定位）。
+- 本机 `本机配置.local.py`（不入库）两账户改为自动模式：`account_tail` + `pdf_files: []`。
+- 验证：pytest `回单对账合并/tests -q` → 50 passed（新增 15 个发现/校验/去重用例 + 1 个 account_tail 用例）；`run_phase1.py` 实跑自动发现 15 份 PDF → 183 张回单（去重后）、100% 匹配率、0 未匹配。
+- 遗留：本次未改 回单分类合并 等模块的账户标识；未跑 phase2/phase3 全量（仅裁切冒烟 1 张通过）。

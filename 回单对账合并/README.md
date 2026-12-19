@@ -42,7 +42,8 @@ python -m pytest tests/ -v
 | 文件 | 职责 |
 |------|------|
 | config.py | 配置：项目映射、银行账户默认项、正则、路径（商户号/账户标识由本机配置注入） |
-| bank_receipt_parser.py | 银行回单PDF→ReceiptRecord（支持多银行） |
+| receipt_discovery.py | 回单 PDF 自动发现：约定目录扫描、文件名日期识别、内容校验兜底 |
+| bank_receipt_parser.py | 银行回单PDF→ReceiptRecord（支持多银行，跨PDF按receipt_id去重） |
 | pos_data_loader.py | POS zip/xlsx→PosSubtotal（表头驱动+自动去重） |
 | receipt_pos_matcher.py | 回单↔POS匹配+对账报告 |
 | bank_receipt_cropper.py | PDF按Y坐标物理裁切 |
@@ -99,6 +100,30 @@ POS zip/xlsx                              ↑                              ↓
 > 注入，其次读 `本机配置.py` 同名变量。格式见 `本机配置.py` 头部注释与 `../换电脑迁移指南.md`。
 > 未配置时 `MERCHANT_ID` 为空、`BANK_ACCOUNTS` 为空字典，管线入口 `parse_all_banks` 会抛出明确报错。
 
+### 回单文件自动发现（2026-12-19）
+
+账户配置的 `pdf_files` 留空/缺省时，`receipt_discovery.py` 自动扫描约定目录并按文件名规则识别回单 PDF；
+显式 `pdf_files` 清单存在时照旧使用清单（显式覆盖自动发现）。**新增月份零配置**：把回单 PDF 放进
+`0x09收款认领/回单/`（可再建年份子目录，如 `2026.11/`）或年度数据目录下的月份文件夹（如 `07/`）即可。
+
+- **约定目录**（`config.RECEIPT_AUTO_SEARCH_DIRS`，按序）：
+  1. `WORKSPACE_ROOT` 根目录本级（旧平铺布局，不递归）；
+  2. `WORKSPACE_ROOT/回单/`（递归，含 `2026.11/` 等子目录）；
+  3. `YEAR_DIR`（递归，含 `07/`、`09/` 等月份工作目录）。
+- **文件名约定**（`config.RECEIPT_FILE_NAME_PATTERN`）：`云南<账号尾号>建行<期间>回单....pdf`
+  （如 `云南<尾号>建行2026.10回单.pdf`、`云南<尾号>建行2026.1-3回单.pdf`、`云南<尾号>建行6.15-6.30回单(1).pdf`）。
+  账号尾号取账户配置的 `account_tail`（缺省取账户标签末 4 位数字）。分类合并产物（`01-1_建行...回单`）、
+  付款回单（`...付...回单.pdf`）、`银行对账单.pdf` 等不匹配约定命名，不会被纳入。
+- **文件名日期识别**（`RECEIPT_FILE_DATE_PATTERN` / `RECEIPT_FILE_MONTH_PATTERN`）：
+  `2026.10` → (2026, 10)，`2026.1-3` → (2026, 1)，无年份的 `6.15-6.30` → (None, 6)。
+  作用：按目标年份（取 `YEAR_DIR` 目录名，如 `2026年` → 2026）过滤其它年份文件；按期间排序保证处理顺序稳定。
+- **内容校验兜底**（`validate_receipt_pdf`）：逐文件抽取文本，正文须含 `receipt_header`
+  （及 `pos_purpose_keyword`，默认"收单清算款"），避免误纳非回单 PDF；不通过时打印提示并跳过。
+- **去重**：同一回单 PDF 在 `回单/` 与月份目录各存一份时按文件内容 SHA-256 去重（保留先扫到的归档目录版本）；
+  跨 PDF 同一回单编号（如 5.1-6.15 与 6.15-6.30 交界的 1 张）由 `bank_receipt_parser._dedupe_receipts` 按
+  `receipt_id` 去重。
+- `ReceiptRecord.pdf_path` 记为相对 `WORKSPACE_ROOT` 的路径（如 `回单/云南....pdf`），裁切/报告按此定位子目录 PDF。
+
 ## 已验证结果
 
 - 建行A户+B户共7份PDF（2026年1-6月）
@@ -106,10 +131,16 @@ POS zip/xlsx                              ↑                              ↓
 - 裁切单笔回单PDF + 按日POS对账单PDF
 - 生成3个项目合并PDF：茶马、园城、金阶
 - POS页为真实对账单内容（非占位页）
+- 2026-12-19 自动发现模式复跑（真实数据）：自动发现 15 份回单 PDF（1-6、7、9、10、11 月，
+  覆盖 `回单/` 与 `2026年/07`；9/10 月重复副本按内容哈希去重），解析 184 条回单记录、按 receipt_id
+  去重后 183 张（5.1-6.15 与 6.15-6.30 交界的 1 张重复；原有 1-6 月清单 119 张去重后为 118 张），
+  与 212 条 POS 小计匹配 **100%**（0 未匹配 / 0 歧义）。
 
 ## 跨PDF去重
 
 同一回单可能出现在多个PDF中（如月末跨期），按receipt_id去重保留一份，避免重复裁切和合并。
+2026-12-19 起在 `bank_receipt_parser._dedupe_receipts` 实际实现（`parse_all_pdfs` / `parse_all_banks` 均调用）；
+自动发现阶段另有文件内容哈希去重，避免同一 PDF 在 `回单/` 与月份目录各存一份时重复解析。
 
 ---
 
